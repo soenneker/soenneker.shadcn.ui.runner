@@ -27,7 +27,7 @@
         <PackageReference Include="Soenneker.Managers.Runners" Version="11.0.2816" />
         <PackageReference Include="Soenneker.Node.Util" Version="11.0.458" />
         <PackageReference Include="Soenneker.Playwrights.Crawler" Version="11.0.424" />
-        <PackageReference Include="Soenneker.Utils.File.Download" Version="11.0.1905" />
+        <PackageReference Include="Soenneker.Utils.File.Download" Version="11.0.1906" />
     </ItemGroup>
     <ItemGroup>
     </ItemGroup>
