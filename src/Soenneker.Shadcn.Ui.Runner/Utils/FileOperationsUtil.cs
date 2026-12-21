@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -217,12 +218,14 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
 
         List<string> htmlFiles = await _directoryUtil.GetFilesByExtension(componentsRoot, ".html", true, cancellationToken);
 
+        using var writer = new StringWriter();
+        var builder = new StringBuilder();
         foreach (string htmlFile in htmlFiles.OrderBy(static path => path, StringComparer.OrdinalIgnoreCase))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             string html = await _fileUtil.Read(htmlFile, cancellationToken: cancellationToken);
-            IDocument document = await parser.ParseDocumentAsync(html, cancellationToken);
+            using IDocument document = await parser.ParseDocumentAsync(html, cancellationToken);
             IHtmlCollection<IElement> previews = document.QuerySelectorAll("div[data-slot=\"preview\"]");
 
             if (previews.Length == 0)
@@ -231,17 +234,16 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
             string familyName = GetFamilyName(componentsRoot, htmlFile);
             string outputPath = Path.Combine(extractedDirectory, familyName + ".html");
 
-            var builder = new StringBuilder();
+            builder.Clear();
             builder.AppendLine("<!DOCTYPE html>");
             builder.AppendLine("<html>");
             builder.AppendLine("  <body>");
 
-            using var writer = new StringWriter();
             foreach (IElement preview in previews)
             {
                 writer.GetStringBuilder().Clear();
                 preview.ToHtml(writer, formatter);
-                AppendIndentedBlock(builder, writer.ToString().AsSpan().Trim());
+                AppendPreview(builder, writer.GetStringBuilder());
                 builder.AppendLine();
             }
 
@@ -320,6 +322,28 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
             normalized = normalized[..^"-index".Length];
 
         return normalized.Equals("index", StringComparison.OrdinalIgnoreCase) ? "components" : normalized;
+    }
+
+    private static void AppendPreview(StringBuilder builder, StringBuilder preview)
+    {
+        var chunks = preview.GetChunks();
+        if (chunks.MoveNext() && chunks.Current.Length == preview.Length)
+        {
+            AppendIndentedBlock(builder, chunks.Current.Span.Trim());
+            return;
+        }
+
+        char[] buffer = ArrayPool<char>.Shared.Rent(preview.Length);
+        try
+        {
+            Span<char> text = buffer.AsSpan(0, preview.Length);
+            preview.CopyTo(0, text, text.Length);
+            AppendIndentedBlock(builder, text.Trim());
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
+        }
     }
 
     private static void AppendIndentedBlock(StringBuilder builder, ReadOnlySpan<char> content)
